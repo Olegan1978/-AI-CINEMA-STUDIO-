@@ -1,6 +1,8 @@
 package com.aicinema.studio
 
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -396,6 +398,7 @@ fun CinemaApp() {
                     val current = scenes.firstOrNull { it.id == selectedSceneId }
                     if (current != null) SceneEditor(
                         scene = current,
+                        characters = characters.filter { it.projectId == current.projectId },
                         onChange = ::updateScene,
                         onBack = { page = "Сцены"; selectedSceneId = null },
                         padding = padding
@@ -792,11 +795,27 @@ fun ScenesScreen(
 @Composable
 fun SceneEditor(
     scene: FilmScene,
+    characters: List<FilmCharacter>,
     onChange: (FilmScene) -> Unit,
     onBack: () -> Unit,
     padding: PaddingValues
 ) {
-    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scenePrompt = buildString {
+        appendLine("Создай кинематографичный видеокадр для сцены «${scene.title}».")
+        appendLine("Локация: ${scene.location}. Время и атмосфера: ${scene.timeOfDay}.")
+        appendLine("Действие: ${scene.action}. Диалоги: ${scene.dialogue}.")
+        appendLine("Камера и визуальный стиль: ${scene.camera}.")
+        appendLine("Длительность сцены: ${scene.duration}.")
+        if (characters.isNotEmpty()) {
+            appendLine("СТРОГО СОБЛЮДАЙ ПОСТОЯНСТВО ПЕРСОНАЖЕЙ:")
+            characters.forEach { ch ->
+                appendLine("${ch.name}: роль ${ch.role}; возраст ${ch.age}; внешность ${ch.appearance}; одежда ${ch.clothing}; голос ${ch.voice}; характер ${ch.personality}.")
+            }
+        }
+        appendLine("Не меняй лица, возраст, причёску, телосложение и одежду персонажей между кадрами. Реалистичная кинематографическая постановка, логичное движение, профессиональный свет. Формат кадра укажи согласно настройке проекта.")
+    }
+    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp).padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
             Text("Редактор сцены", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -804,6 +823,15 @@ fun SceneEditor(
             Icon(Icons.Default.CloudDone, contentDescription = "Сохранено", tint = Accent)
         }
         Text("Сцена автоматически сохраняется в проекте.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("AI CINEMA — scene prompt", scenePrompt))
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Скопировать промпт сцены с персонажами")
+        }
         Spacer(Modifier.height(10.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
@@ -953,7 +981,20 @@ fun CharacterEditor(
     onBack: () -> Unit,
     padding: PaddingValues
 ) {
-    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val characterPrompt = """
+Постоянный визуальный паспорт персонажа «${character.name}».
+Роль: ${character.role}
+Возраст: ${character.age}
+Внешность (не менять): ${character.appearance}
+Одежда и аксессуары (не менять без сюжетной причины): ${character.clothing}
+Голос и манера речи: ${character.voice}
+Характер: ${character.personality}
+Дополнительные детали непрерывности: ${character.notes}
+
+Во всех изображениях и видеосценах сохраняй одного и того же персонажа: идентичные черты лица, возраст, причёску, телосложение, цвет кожи, одежду и узнаваемые детали. Не создавай альтернативную внешность и не меняй дизайн между кадрами.
+""".trimIndent()
+    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp).padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
             Text("Карточка персонажа", fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -961,6 +1002,15 @@ fun CharacterEditor(
             Icon(Icons.Default.CloudDone, contentDescription = "Сохранено", tint = Accent)
         }
         Text("Все поля сохраняются автоматически на устройстве.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("AI CINEMA — character identity", characterPrompt))
+        }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.ContentCopy, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Скопировать паспорт внешности персонажа")
+        }
         Spacer(Modifier.height(10.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
