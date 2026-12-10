@@ -36,6 +36,7 @@ data class FilmProject(
     val title: String,
     val idea: String = "",
     val script: String = "",
+    val aspectRatio: String = "16:9",
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -54,6 +55,7 @@ private object ProjectStore {
                     title = item.optString("title", "Без названия"),
                     idea = item.optString("idea", ""),
                     script = item.optString("script", ""),
+                    aspectRatio = item.optString("aspectRatio", "16:9"),
                     updatedAt = item.optLong("updatedAt", System.currentTimeMillis())
                 )
             }
@@ -68,6 +70,7 @@ private object ProjectStore {
                 put("title", project.title)
                 put("idea", project.idea)
                 put("script", project.script)
+                put("aspectRatio", project.aspectRatio)
                 put("updatedAt", project.updatedAt)
             })
         }
@@ -342,7 +345,7 @@ fun CinemaApp() {
                 }
                 "Настройки" -> SimpleScreen(
                     "Настройки студии",
-                    "Формат проекта: 16:9\nЦелевое разрешение: 1920 × 1080 (Full HD)\nЯзык интерфейса: Русский\n\nПроекты сохраняются локально на этом устройстве.",
+                    "Форматы проектов: 16:9 (горизонтальный) и 9:16 (вертикальный)\nРазрешение экспорта зависит от выбранного формата.\nЯзык интерфейса: Русский\n\nФормат сохраняется отдельно в каждом проекте. Проекты хранятся локально на этом устройстве.",
                     padding
                 )
                 else -> HomeScreen(
@@ -536,6 +539,22 @@ fun ProjectEditor(
                     singleLine = true,
                     label = { Text("Название фильма") }
                 )
+            }
+            item {
+                Text("ФОРМАТ КАДРА", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Выбери ориентацию будущего фильма. Настройка сохраняется в проекте.", color = Color.LightGray, fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (project.aspectRatio == "16:9") {
+                        Button(onClick = { onChange(project.copy(aspectRatio = "16:9")) }, modifier = Modifier.weight(1f)) { Text("16:9  •  Горизонтальный") }
+                    } else {
+                        OutlinedButton(onClick = { onChange(project.copy(aspectRatio = "16:9")) }, modifier = Modifier.weight(1f)) { Text("16:9  •  Горизонтальный") }
+                    }
+                    if (project.aspectRatio == "9:16") {
+                        Button(onClick = { onChange(project.copy(aspectRatio = "9:16")) }, modifier = Modifier.weight(1f)) { Text("9:16  •  Вертикальный") }
+                    } else {
+                        OutlinedButton(onClick = { onChange(project.copy(aspectRatio = "9:16")) }, modifier = Modifier.weight(1f)) { Text("9:16  •  Вертикальный") }
+                    }
+                }
             }
             item {
                 Text("ИДЕЯ И СИНОПСИС", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
