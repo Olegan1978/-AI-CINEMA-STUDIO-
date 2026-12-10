@@ -762,7 +762,6 @@ fun ProjectsScreen(
     projects: List<FilmProject>,
     onCreate: () -> Unit,
     onOpen: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     padding: PaddingValues
 ) {
@@ -917,6 +916,7 @@ fun ScenesScreen(
     scenes: List<FilmScene>,
     onCreate: () -> Unit,
     onOpen: (String) -> Unit,
+    onMove: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
     padding: PaddingValues
