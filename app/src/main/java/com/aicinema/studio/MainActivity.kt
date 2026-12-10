@@ -82,6 +82,7 @@ private object ProjectStore {
 
 data class FilmCharacter(
     val id: String = UUID.randomUUID().toString(),
+    val projectId: String = "",
     val name: String,
     val role: String = "",
     val age: String = "",
@@ -103,6 +104,7 @@ private object CharacterStore {
             val item = array.getJSONObject(i)
             FilmCharacter(
                 id = item.optString("id", UUID.randomUUID().toString()),
+                projectId = item.optString("projectId", ""),
                 name = item.optString("name", "Персонаж"),
                 role = item.optString("role", ""),
                 age = item.optString("age", ""),
@@ -120,6 +122,7 @@ private object CharacterStore {
         characters.forEach { character ->
             array.put(JSONObject().apply {
                 put("id", character.id)
+                put("projectId", character.projectId)
                 put("name", character.name)
                 put("role", character.role)
                 put("age", character.age)
@@ -259,16 +262,78 @@ fun CinemaApp() {
         showCreate = false
         page = "Редактор"
     }
-    fun createProjectFromPrompt(title: String, brief: String, ratio: String) {
+    fun createProjectFromPrompt(title: String, brief: String, ratio: String, productionJson: String): String {
+        val production = if (productionJson.isBlank()) null else try {
+            JSONObject(productionJson)
+        } catch (_: Exception) {
+            return "Не удалось прочитать JSON. Проверь, что вставлен полный ответ AI без текста до и после фигурных скобок."
+        }
+
         val project = FilmProject(
-            title = title.ifBlank { "Новый фильм" },
+            title = production?.optString("title")?.takeIf { !it.isNullOrBlank() }
+                ?: title.ifBlank { "Новый фильм" },
             idea = brief,
+            script = production?.optString("script", "") ?: "",
             aspectRatio = ratio
         )
         projects.add(0, project)
         persist()
+
+        var importedCharacters = 0
+        var importedScenes = 0
+        if (production != null) {
+            val characterArray = production.optJSONArray("characters") ?: JSONArray()
+            for (i in 0 until characterArray.length()) {
+                val item = characterArray.optJSONObject(i) ?: continue
+                val name = item.optString("name").trim()
+                if (name.isBlank()) continue
+                characters.add(
+                    FilmCharacter(
+                        projectId = project.id,
+                        name = name,
+                        role = item.optString("role", ""),
+                        age = item.optString("age", ""),
+                        appearance = item.optString("appearance", ""),
+                        clothing = item.optString("clothing", ""),
+                        voice = item.optString("voice", ""),
+                        personality = item.optString("personality", ""),
+                        notes = item.optString("notes", "")
+                    )
+                )
+                importedCharacters++
+            }
+
+            val sceneArray = production.optJSONArray("scenes") ?: JSONArray()
+            for (i in 0 until sceneArray.length()) {
+                val item = sceneArray.optJSONObject(i) ?: continue
+                val sceneTitle = item.optString("title").trim()
+                if (sceneTitle.isBlank()) continue
+                scenes.add(
+                    FilmScene(
+                        projectId = project.id,
+                        title = sceneTitle,
+                        location = item.optString("location", ""),
+                        timeOfDay = item.optString("timeOfDay", ""),
+                        action = item.optString("action", ""),
+                        dialogue = item.optString("dialogue", ""),
+                        camera = item.optString("camera", ""),
+                        duration = item.optString("duration", "10 сек"),
+                        order = importedScenes + 1
+                    )
+                )
+                importedScenes++
+            }
+            persistCharacters()
+            persistScenes()
+        }
+
         selectedId = project.id
         page = "Редактор"
+        return if (production == null) {
+            "Проект сохранён. Когда будет готов ответ AI, вставь его JSON для импорта персонажей и сцен."
+        } else {
+            "Проект создан. Импортировано персонажей: $importedCharacters, сцен: $importedScenes."
+        }
     }
     fun updateProject(updated: FilmProject) {
         val index = projects.indexOfFirst { it.id == updated.id }
@@ -365,7 +430,9 @@ fun CinemaApp() {
                 )
                 "Один промпт" -> OnePromptStudioScreen(
                     onBack = { page = "Главная" },
-                    onCreateProject = { title, brief, ratio -> createProjectFromPrompt(title, brief, ratio) },
+                    onCreateProject = { title, brief, ratio, productionJson ->
+                        createProjectFromPrompt(title, brief, ratio, productionJson)
+                    },
                     padding = padding
                 )
                 else -> HomeScreen(
