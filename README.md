@@ -23,3 +23,11 @@
 5. Серверный адаптер AI-видеопровайдера, статусы задач и загрузка результата.
 6. Монтажная шкала, звук и сборка MP4 1080p.
 7. Обработка ошибок, отмена задач и восстановление после перезапуска.
+
+## Film project character organization
+
+Characters can be stored in the general library or attached to a specific film project. Each film has its own character list, while the general library contains reusable unassigned characters. Removing a film also removes its project-owned scenes and characters.
+
+## Structured AI production import
+
+The one-prompt workflow accepts a structured JSON production package. The app imports the film title and script, creates project-owned character records, and creates ordered scenes linked to the new project. AI generation itself is provider-driven; the app does not claim that a prompt template is an AI model.
