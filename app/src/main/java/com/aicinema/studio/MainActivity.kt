@@ -238,7 +238,10 @@ fun CinemaApp() {
         persistScenes()
     }
     fun createCharacter() {
-        val character = FilmCharacter(name = draftCharacterName.trim().ifBlank { "Новый персонаж" })
+        val character = FilmCharacter(
+            projectId = if (page == "Персонажи фильма") selectedId ?: "" else "",
+            name = draftCharacterName.trim().ifBlank { "Новый персонаж" }
+        )
         characters.add(0, character)
         persistCharacters()
         selectedCharacterId = character.id
@@ -367,7 +370,14 @@ fun CinemaApp() {
                     projects = projects,
                     onCreate = { showCreate = true },
                     onOpen = { selectedId = it; page = "Редактор" },
-                    onDelete = { id -> projects.removeAll { it.id == id }; persist() },
+                    onDelete = { id ->
+                        projects.removeAll { it.id == id }
+                        scenes.removeAll { it.projectId == id }
+                        characters.removeAll { it.projectId == id }
+                        persist()
+                        persistScenes()
+                        persistCharacters()
+                    },
                     padding = padding
                 )
                 "Сцены" -> {
@@ -397,6 +407,7 @@ fun CinemaApp() {
                         project = current,
                         onChange = ::updateProject,
                         onOpenScenes = { page = "Сцены" },
+                        onOpenCharacters = { page = "Персонажи фильма" },
                         onBack = { page = "Проекты"; selectedId = null },
                         padding = padding
                     ) else {
@@ -404,18 +415,35 @@ fun CinemaApp() {
                     }
                 }
                 "Персонажи" -> CharactersScreen(
-                    characters = characters,
+                    title = "Библиотека персонажей",
+                    characters = characters.filter { it.projectId.isBlank() },
                     onCreate = { showCreateCharacter = true },
                     onOpen = { selectedCharacterId = it; page = "Карточка персонажа" },
                     onDelete = { id -> characters.removeAll { it.id == id }; persistCharacters() },
+                    onBack = null,
                     padding = padding
                 )
+                "Персонажи фильма" -> {
+                    val project = projects.firstOrNull { it.id == selectedId }
+                    if (project != null) CharactersScreen(
+                        title = "Персонажи: ${project.title}",
+                        characters = characters.filter { it.projectId == project.id },
+                        onCreate = { showCreateCharacter = true },
+                        onOpen = { selectedCharacterId = it; page = "Карточка персонажа" },
+                        onDelete = { id -> characters.removeAll { it.id == id }; persistCharacters() },
+                        onBack = { page = "Редактор" },
+                        padding = padding
+                    ) else SimpleScreen("Проект не найден", "Вернитесь к списку проектов.", padding)
+                }
                 "Карточка персонажа" -> {
                     val current = characters.firstOrNull { it.id == selectedCharacterId }
                     if (current != null) CharacterEditor(
                         character = current,
                         onChange = ::updateCharacter,
-                        onBack = { page = "Персонажи"; selectedCharacterId = null },
+                        onBack = {
+                            page = if (current.projectId.isNotBlank()) "Персонажи фильма" else "Персонажи"
+                            selectedCharacterId = null
+                        },
                         padding = padding
                     ) else SimpleScreen("Персонаж не найден", "Вернитесь в библиотеку персонажей.", padding)
                 }
@@ -616,6 +644,7 @@ fun ProjectEditor(
     project: FilmProject,
     onChange: (FilmProject) -> Unit,
     onOpenScenes: () -> Unit,
+    onOpenCharacters: () -> Unit,
     onBack: () -> Unit,
     padding: PaddingValues
 ) {
@@ -628,6 +657,12 @@ fun ProjectEditor(
         }
         Text("Изменения сохраняются автоматически", color = Color.LightGray, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onOpenCharacters, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.People, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Персонажи этого фильма")
+        }
+        Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = onOpenScenes, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.ViewCarousel, null)
             Spacer(Modifier.width(8.dp))
@@ -853,14 +888,23 @@ private fun SceneTextField(
 
 @Composable
 fun CharactersScreen(
+    title: String,
     characters: List<FilmCharacter>,
     onCreate: () -> Unit,
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit,
+    onBack: (() -> Unit)?,
     padding: PaddingValues
 ) {
     Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
-        Text("Библиотека персонажей", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        if (onBack != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
         Text("Сохраняй внешность, одежду и голос героев для единообразия в сценах.", color = Color.LightGray)
         Spacer(Modifier.height(16.dp))
         Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
