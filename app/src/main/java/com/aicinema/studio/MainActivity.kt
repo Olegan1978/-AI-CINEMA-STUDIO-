@@ -398,6 +398,7 @@ fun CinemaApp() {
                     val current = scenes.firstOrNull { it.id == selectedSceneId }
                     if (current != null) SceneEditor(
                         scene = current,
+                        aspectRatio = projects.firstOrNull { it.id == current.projectId }?.aspectRatio ?: "16:9",
                         characters = characters.filter { it.projectId == current.projectId },
                         onChange = ::updateScene,
                         onBack = { page = "Сцены"; selectedSceneId = null },
@@ -795,6 +796,7 @@ fun ScenesScreen(
 @Composable
 fun SceneEditor(
     scene: FilmScene,
+    aspectRatio: String,
     characters: List<FilmCharacter>,
     onChange: (FilmScene) -> Unit,
     onBack: () -> Unit,
@@ -806,14 +808,14 @@ fun SceneEditor(
         appendLine("Локация: ${scene.location}. Время и атмосфера: ${scene.timeOfDay}.")
         appendLine("Действие: ${scene.action}. Диалоги: ${scene.dialogue}.")
         appendLine("Камера и визуальный стиль: ${scene.camera}.")
-        appendLine("Длительность сцены: ${scene.duration}.")
+        appendLine("Длительность сцены: ${scene.duration}. Формат кадра: ${aspectRatio}.")
         if (characters.isNotEmpty()) {
             appendLine("СТРОГО СОБЛЮДАЙ ПОСТОЯНСТВО ПЕРСОНАЖЕЙ:")
             characters.forEach { ch ->
                 appendLine("${ch.name}: роль ${ch.role}; возраст ${ch.age}; внешность ${ch.appearance}; одежда ${ch.clothing}; голос ${ch.voice}; характер ${ch.personality}.")
             }
         }
-        appendLine("Не меняй лица, возраст, причёску, телосложение и одежду персонажей между кадрами. Реалистичная кинематографическая постановка, логичное движение, профессиональный свет. Формат кадра укажи согласно настройке проекта.")
+        appendLine("Не меняй лица, возраст, причёску, телосложение и одежду персонажей между кадрами. Реалистичная кинематографическая постановка, логичное движение, профессиональный свет. Строго соблюдай формат кадра ${aspectRatio}.")
     }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp).padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
