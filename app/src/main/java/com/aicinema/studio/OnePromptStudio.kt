@@ -123,7 +123,7 @@ $brief
             }
             item {
                 Button(
-                    onClick = copyPrompt,
+                    onClick = { copyPrompt() },
                     enabled = brief.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
