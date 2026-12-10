@@ -3,6 +3,10 @@ package com.aicinema.studio
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -141,6 +145,42 @@ private object CharacterStore {
 }
 
 
+data class FilmMedia(
+    val id: String = UUID.randomUUID().toString(),
+    val projectId: String,
+    val uri: String,
+    val name: String,
+    val mimeType: String = ""
+)
+
+private object MediaStore {
+    private const val PREFS = "ai_cinema_media"
+    private const val KEY = "media"
+    fun load(context: Context): List<FilmMedia> = try {
+        val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]")
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            FilmMedia(
+                id = item.optString("id", UUID.randomUUID().toString()),
+                projectId = item.optString("projectId", ""),
+                uri = item.optString("uri", ""),
+                name = item.optString("name", "Медиафайл"),
+                mimeType = item.optString("mimeType", "")
+            )
+        }.filter { it.uri.isNotBlank() }
+    } catch (_: Exception) { emptyList() }
+    fun save(context: Context, media: List<FilmMedia>) {
+        val array = JSONArray()
+        media.forEach { asset ->
+            array.put(JSONObject().apply {
+                put("id", asset.id); put("projectId", asset.projectId)
+                put("uri", asset.uri); put("name", asset.name); put("mimeType", asset.mimeType)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+    }
+}
+
 data class FilmScene(
     val id: String = UUID.randomUUID().toString(),
     val projectId: String,
@@ -220,7 +260,26 @@ fun CinemaApp() {
     var showCreateCharacter by remember { mutableStateOf(false) }
     val scenes = remember { mutableStateListOf<FilmScene>().apply { addAll(SceneStore.load(context)) } }
     var selectedSceneId by remember { mutableStateOf<String?>(null) }
-
+    val media = remember { mutableStateListOf<FilmMedia>().apply { addAll(MediaStore.load(context)) } }
+    fun persistMedia() = MediaStore.save(context, media)
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val projectId = selectedId
+        if (projectId != null) {
+            uris.forEach { uri ->
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) { }
+                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment ?: "Медиафайл"
+                val mime = context.contentResolver.getType(uri) ?: ""
+                if (media.none { it.projectId == projectId && it.uri == uri.toString() }) {
+                    media.add(FilmMedia(projectId = projectId, uri = uri.toString(), name = name, mimeType = mime))
+                }
+            }
+            persistMedia()
+        }
+    }
 
     fun persist() = ProjectStore.save(context, projects)
     fun persistCharacters() = CharacterStore.save(context, characters)
@@ -376,9 +435,11 @@ fun CinemaApp() {
                         projects.removeAll { it.id == id }
                         scenes.removeAll { it.projectId == id }
                         characters.removeAll { it.projectId == id }
+                        media.removeAll { it.projectId == id }
                         persist()
                         persistScenes()
                         persistCharacters()
+                        persistMedia()
                     },
                     padding = padding
                 )
@@ -405,6 +466,29 @@ fun CinemaApp() {
                         padding = padding
                     ) else SimpleScreen("Сцена не найдена", "Вернитесь к списку сцен.", padding)
                 }
+                "Медиа проекта" -> {
+                    val project = projects.firstOrNull { it.id == selectedId }
+                    if (project != null) MediaLibraryScreen(
+                        projectTitle = project.title,
+                        media = media.filter { it.projectId == project.id },
+                        onAdd = { mediaPicker.launch(arrayOf("image/*", "video/*", "audio/*")) },
+                        onRemove = { id ->
+                            media.removeAll { it.id == id }
+                            persistMedia()
+                        },
+                        onOpen = { asset ->
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(android.net.Uri.parse(asset.uri), asset.mimeType.ifBlank { "*/*" })
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Exception) { }
+                        },
+                        onBack = { page = "Редактор" },
+                        padding = padding
+                    ) else SimpleScreen("Проект не найден", "Вернитесь к списку проектов.", padding)
+                }
                 "Редактор" -> {
                     val current = projects.firstOrNull { it.id == selectedId }
                     if (current != null) ProjectEditor(
@@ -412,6 +496,7 @@ fun CinemaApp() {
                         onChange = ::updateProject,
                         onOpenScenes = { page = "Сцены" },
                         onOpenCharacters = { page = "Персонажи фильма" },
+                        onOpenMedia = { page = "Медиа проекта" },
                         onBack = { page = "Проекты"; selectedId = null },
                         padding = padding
                     ) else {
@@ -588,6 +673,66 @@ fun ModuleCard(
     }
 }
 
+
+@Composable
+fun MediaLibraryScreen(
+    projectTitle: String,
+    media: List<FilmMedia>,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    onOpen: (FilmMedia) -> Unit,
+    onBack: () -> Unit,
+    padding: PaddingValues
+) {
+    Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+            Column(Modifier.weight(1f)) {
+                Text("Медиатека фильма", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(projectTitle, color = Color.LightGray, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Добавить фото, видео или аудио")
+        }
+        Text("Файлы остаются в исходном месте на устройстве; студия хранит доступ к ним в проекте.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        if (media.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text("Медиатека пока пуста. Добавь исходники для будущего монтажа.", color = Color.Gray)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(media, key = { it.id }) { asset ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                        Row(Modifier.fillMaxWidth().clickable { onOpen(asset) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                when {
+                                    asset.mimeType.startsWith("video/") -> Icons.Default.VideoFile
+                                    asset.mimeType.startsWith("audio/") -> Icons.Default.AudioFile
+                                    else -> Icons.Default.Image
+                                },
+                                contentDescription = null, tint = Accent, modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(asset.name, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text(asset.mimeType.ifBlank { "Файл" }, color = Color.LightGray, fontSize = 11.sp)
+                            }
+                            IconButton(onClick = { onRemove(asset.id) }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить", tint = Color.LightGray)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun ProjectsScreen(
     projects: List<FilmProject>,
@@ -649,6 +794,7 @@ fun ProjectEditor(
     onChange: (FilmProject) -> Unit,
     onOpenScenes: () -> Unit,
     onOpenCharacters: () -> Unit,
+    onOpenMedia: () -> Unit,
     onBack: () -> Unit,
     padding: PaddingValues
 ) {
@@ -671,6 +817,12 @@ fun ProjectEditor(
             Icon(Icons.Default.ViewCarousel, null)
             Spacer(Modifier.width(8.dp))
             Text("Раскадровка и сцены фильма")
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = onOpenMedia, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FolderOpen, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Медиатека проекта")
         }
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
