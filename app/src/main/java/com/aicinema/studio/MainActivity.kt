@@ -298,6 +298,21 @@ fun CinemaApp() {
         if (index >= 0) scenes[index] = updated
         persistScenes()
     }
+    fun moveScene(sceneId: String, direction: Int) {
+        val target = scenes.firstOrNull { it.id == sceneId } ?: return
+        val ordered = scenes.filter { it.projectId == target.projectId }.sortedBy { it.order }.toMutableList()
+        val from = ordered.indexOfFirst { it.id == sceneId }
+        val to = from + direction
+        if (from !in ordered.indices || to !in ordered.indices) return
+        val first = ordered[from]
+        ordered[from] = ordered[to].copy(order = first.order)
+        ordered[to] = first.copy(order = ordered[to].order)
+        ordered.forEach { scene ->
+            val index = scenes.indexOfFirst { it.id == scene.id }
+            if (index >= 0) scenes[index] = scene
+        }
+        persistScenes()
+    }
     fun createCharacter() {
         val character = FilmCharacter(
             projectId = if (page == "Персонажи фильма") selectedId ?: "" else "",
@@ -450,7 +465,15 @@ fun CinemaApp() {
                         scenes = scenes.filter { it.projectId == project.id }.sortedBy { it.order },
                         onCreate = ::createScene,
                         onOpen = { selectedSceneId = it; page = "Редактор сцены" },
-                        onDelete = { id -> scenes.removeAll { it.id == id }; persistScenes() },
+                        onMove = ::moveScene,
+                        onDelete = { id ->
+                            scenes.removeAll { it.id == id }
+                            scenes.filter { it.projectId == project.id }.sortedBy { it.order }.forEachIndexed { index, scene ->
+                                val sceneIndex = scenes.indexOfFirst { it.id == scene.id }
+                                if (sceneIndex >= 0) scenes[sceneIndex] = scene.copy(order = index + 1)
+                            }
+                            persistScenes()
+                        },
                         onBack = { page = "Редактор" },
                         padding = padding
                     ) else SimpleScreen("Проект не найден", "Вернитесь к списку проектов.", padding)
@@ -738,6 +761,7 @@ fun ProjectsScreen(
     projects: List<FilmProject>,
     onCreate: () -> Unit,
     onOpen: (String) -> Unit,
+    onMove: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     padding: PaddingValues
 ) {
@@ -904,6 +928,29 @@ fun ScenesScreen(
                 Text(projectTitle, color = Color.LightGray, fontSize = 12.sp)
             }
         }
+        val totalSeconds = scenes.sumOf { scene ->
+            val amount = Regex("\\d+").find(scene.duration)?.value?.toIntOrNull() ?: 0
+            when {
+                scene.duration.contains("ч", ignoreCase = true) -> amount * 3600
+                scene.duration.contains("мин", ignoreCase = true) -> amount * 60
+                else -> amount
+            }
+        }
+        val totalLabel = if (totalSeconds >= 60) "${totalSeconds / 60} мин ${totalSeconds % 60} сек" else "${totalSeconds} сек"
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text("МОНТАЖНАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("${scenes.size} сцен • ориентировочная длительность: $totalLabel", color = Color.LightGray, fontSize = 12.sp)
+                if (scenes.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        scenes.forEach { scene ->
+                            Box(Modifier.weight((Regex("\\d+").find(scene.duration)?.value?.toFloatOrNull() ?: 1f).coerceAtLeast(1f)).fillMaxHeight().background(Accent, RoundedCornerShape(4.dp)))
+                        }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Add, null)
@@ -934,8 +981,16 @@ fun ScenesScreen(
                                 )
                                 if (scene.action.isNotBlank()) Text(scene.action, color = Color.Gray, fontSize = 11.sp, maxLines = 2)
                             }
-                            IconButton(onClick = { onDelete(scene.id) }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить", tint = Color.LightGray)
+                            Column {
+                                IconButton(onClick = { onMove(scene.id, -1) }, enabled = scene.order > 1) {
+                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Выше", tint = Color.LightGray)
+                                }
+                                IconButton(onClick = { onMove(scene.id, 1) }) {
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Ниже", tint = Color.LightGray)
+                                }
+                                IconButton(onClick = { onDelete(scene.id) }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить", tint = Color.LightGray)
+                                }
                             }
                         }
                     }
