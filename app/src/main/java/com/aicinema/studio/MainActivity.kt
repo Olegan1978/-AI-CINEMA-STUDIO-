@@ -259,6 +259,17 @@ fun CinemaApp() {
         showCreate = false
         page = "Редактор"
     }
+    fun createProjectFromPrompt(title: String, brief: String, ratio: String) {
+        val project = FilmProject(
+            title = title.ifBlank { "Новый фильм" },
+            idea = brief,
+            aspectRatio = ratio
+        )
+        projects.add(0, project)
+        persist()
+        selectedId = project.id
+        page = "Редактор"
+    }
     fun updateProject(updated: FilmProject) {
         val index = projects.indexOfFirst { it.id == updated.id }
         if (index >= 0) projects[index] = updated.copy(updatedAt = System.currentTimeMillis())
@@ -352,12 +363,18 @@ fun CinemaApp() {
                     onBack = { page = "Главная" },
                     padding = padding
                 )
+                "Один промпт" -> OnePromptStudioScreen(
+                    onBack = { page = "Главная" },
+                    onCreateProject = { title, brief, ratio -> createProjectFromPrompt(title, brief, ratio) },
+                    padding = padding
+                )
                 else -> HomeScreen(
                     padding = padding,
                     projectCount = projects.size,
                     onCreate = { showCreate = true },
                     onOpenProjects = { page = "Проекты" },
-                    onOpenImageStudio = { page = "Image Studio" }
+                    onOpenImageStudio = { page = "Image Studio" },
+                    onOpenOnePrompt = { page = "Один промпт" }
                 )
             }
 
@@ -404,7 +421,8 @@ fun HomeScreen(
     projectCount: Int,
     onCreate: () -> Unit,
     onOpenProjects: () -> Unit,
-    onOpenImageStudio: () -> Unit
+    onOpenImageStudio: () -> Unit,
+    onOpenOnePrompt: () -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize().padding(padding).padding(20.dp),
@@ -419,11 +437,14 @@ fun HomeScreen(
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("НОВЫЙ ПРОЕКТ", color = Accent, fontWeight = FontWeight.Bold)
-                    Text("Создай историю, собери сцены и подготовь фильм к монтажу.")
-                    Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Add, null)
+                    Text("Опиши идею один раз — студия подготовит единый план персонажей, сценария и сцен.")
+                    Button(onClick = onOpenOnePrompt, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AutoAwesome, null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Создать фильм")
+                        Text("Создать фильм одним промптом")
+                    }
+                    OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                        Text("Создать пустой проект вручную")
                     }
                 }
             }
