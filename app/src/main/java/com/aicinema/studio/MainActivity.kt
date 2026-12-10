@@ -132,6 +132,65 @@ private object CharacterStore {
     }
 }
 
+
+data class FilmScene(
+    val id: String = UUID.randomUUID().toString(),
+    val projectId: String,
+    val title: String,
+    val location: String = "",
+    val timeOfDay: String = "",
+    val action: String = "",
+    val dialogue: String = "",
+    val camera: String = "",
+    val duration: String = "10 сек",
+    val order: Int = 1
+)
+
+private object SceneStore {
+    private const val PREFS = "ai_cinema_scenes"
+    private const val KEY = "scenes"
+
+    fun load(context: Context): List<FilmScene> = try {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            FilmScene(
+                id = item.optString("id", UUID.randomUUID().toString()),
+                projectId = item.optString("projectId", ""),
+                title = item.optString("title", "Новая сцена"),
+                location = item.optString("location", ""),
+                timeOfDay = item.optString("timeOfDay", ""),
+                action = item.optString("action", ""),
+                dialogue = item.optString("dialogue", ""),
+                camera = item.optString("camera", ""),
+                duration = item.optString("duration", "10 сек"),
+                order = item.optInt("order", i + 1)
+            )
+        }
+    } catch (_: Exception) { emptyList() }
+
+    fun save(context: Context, scenes: List<FilmScene>) {
+        val array = JSONArray()
+        scenes.forEach { scene ->
+            array.put(JSONObject().apply {
+                put("id", scene.id)
+                put("projectId", scene.projectId)
+                put("title", scene.title)
+                put("location", scene.location)
+                put("timeOfDay", scene.timeOfDay)
+                put("action", scene.action)
+                put("dialogue", scene.dialogue)
+                put("camera", scene.camera)
+                put("duration", scene.duration)
+                put("order", scene.order)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, array.toString()).apply()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,10 +210,27 @@ fun CinemaApp() {
     var selectedCharacterId by remember { mutableStateOf<String?>(null) }
     var draftCharacterName by remember { mutableStateOf("") }
     var showCreateCharacter by remember { mutableStateOf(false) }
+    val scenes = remember { mutableStateListOf<FilmScene>().apply { addAll(SceneStore.load(context)) } }
+    var selectedSceneId by remember { mutableStateOf<String?>(null) }
 
 
     fun persist() = ProjectStore.save(context, projects)
     fun persistCharacters() = CharacterStore.save(context, characters)
+    fun persistScenes() = SceneStore.save(context, scenes)
+    fun createScene() {
+        val projectId = selectedId ?: return
+        val nextOrder = scenes.count { it.projectId == projectId } + 1
+        val scene = FilmScene(projectId = projectId, title = "Сцена $nextOrder", order = nextOrder)
+        scenes.add(scene)
+        persistScenes()
+        selectedSceneId = scene.id
+        page = "Редактор сцены"
+    }
+    fun updateScene(updated: FilmScene) {
+        val index = scenes.indexOfFirst { it.id == updated.id }
+        if (index >= 0) scenes[index] = updated
+        persistScenes()
+    }
     fun createCharacter() {
         val character = FilmCharacter(name = draftCharacterName.trim().ifBlank { "Новый персонаж" })
         characters.add(0, character)
@@ -215,11 +291,33 @@ fun CinemaApp() {
                     onDelete = { id -> projects.removeAll { it.id == id }; persist() },
                     padding = padding
                 )
+                "Сцены" -> {
+                    val project = projects.firstOrNull { it.id == selectedId }
+                    if (project != null) ScenesScreen(
+                        projectTitle = project.title,
+                        scenes = scenes.filter { it.projectId == project.id }.sortedBy { it.order },
+                        onCreate = ::createScene,
+                        onOpen = { selectedSceneId = it; page = "Редактор сцены" },
+                        onDelete = { id -> scenes.removeAll { it.id == id }; persistScenes() },
+                        onBack = { page = "Редактор" },
+                        padding = padding
+                    ) else SimpleScreen("Проект не найден", "Вернитесь к списку проектов.", padding)
+                }
+                "Редактор сцены" -> {
+                    val current = scenes.firstOrNull { it.id == selectedSceneId }
+                    if (current != null) SceneEditor(
+                        scene = current,
+                        onChange = ::updateScene,
+                        onBack = { page = "Сцены"; selectedSceneId = null },
+                        padding = padding
+                    ) else SimpleScreen("Сцена не найдена", "Вернитесь к списку сцен.", padding)
+                }
                 "Редактор" -> {
                     val current = projects.firstOrNull { it.id == selectedId }
                     if (current != null) ProjectEditor(
                         project = current,
                         onChange = ::updateProject,
+                        onOpenScenes = { page = "Сцены" },
                         onBack = { page = "Проекты"; selectedId = null },
                         padding = padding
                     ) else {
@@ -410,6 +508,7 @@ fun ProjectsScreen(
 fun ProjectEditor(
     project: FilmProject,
     onChange: (FilmProject) -> Unit,
+    onOpenScenes: () -> Unit,
     onBack: () -> Unit,
     padding: PaddingValues
 ) {
@@ -421,7 +520,13 @@ fun ProjectEditor(
             Icon(Icons.Default.CloudDone, contentDescription = "Сохранено", tint = Accent)
         }
         Text("Изменения сохраняются автоматически", color = Color.LightGray, fontSize = 12.sp)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onOpenScenes, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.ViewCarousel, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Раскадровка и сцены фильма")
+        }
+        Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 OutlinedTextField(
@@ -465,6 +570,163 @@ fun ProjectEditor(
     }
 }
 
+
+
+@Composable
+fun ScenesScreen(
+    projectTitle: String,
+    scenes: List<FilmScene>,
+    onCreate: () -> Unit,
+    onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onBack: () -> Unit,
+    padding: PaddingValues
+) {
+    Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+            Column(Modifier.weight(1f)) {
+                Text("Сцены фильма", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(projectTitle, color = Color.LightGray, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Add, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Добавить сцену")
+        }
+        Spacer(Modifier.height(14.dp))
+        if (scenes.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text("В этом фильме пока нет сцен. Добавь первую сцену.", color = Color.Gray)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(scenes, key = { it.id }) { scene ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpen(scene.id) },
+                        colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(scene.order.toString().padStart(2, '0'), color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(scene.title, fontWeight = FontWeight.Bold)
+                                Text(
+                                    listOf(scene.location, scene.timeOfDay, scene.duration).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Место и время не заданы" },
+                                    color = Color.LightGray, fontSize = 11.sp
+                                )
+                                if (scene.action.isNotBlank()) Text(scene.action, color = Color.Gray, fontSize = 11.sp, maxLines = 2)
+                            }
+                            IconButton(onClick = { onDelete(scene.id) }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить", tint = Color.LightGray)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SceneEditor(
+    scene: FilmScene,
+    onChange: (FilmScene) -> Unit,
+    onBack: () -> Unit,
+    padding: PaddingValues
+) {
+    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+            Text("Редактор сцены", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.CloudDone, contentDescription = "Сохранено", tint = Accent)
+        }
+        Text("Сцена автоматически сохраняется в проекте.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                OutlinedTextField(
+                    value = scene.title,
+                    onValueChange = { onChange(scene.copy(title = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Название сцены") }
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = scene.location,
+                    onValueChange = { onChange(scene.copy(location = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Место действия") },
+                    placeholder = { Text("Например: заброшенный завод, квартира...") }
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = scene.timeOfDay,
+                    onValueChange = { onChange(scene.copy(timeOfDay = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Время и атмосфера") },
+                    placeholder = { Text("Ночь, дождь, туман, рассвет...") }
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = scene.duration,
+                    onValueChange = { onChange(scene.copy(duration = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Длительность сцены") }
+                )
+            }
+            item {
+                SceneTextField("ДЕЙСТВИЕ И СОБЫТИЯ", scene.action, { onChange(scene.copy(action = it)) },
+                    "Что происходит в кадре? Движения героев, события, эмоции, детали...")
+            }
+            item {
+                SceneTextField("ДИАЛОГИ", scene.dialogue, { onChange(scene.copy(dialogue = it)) },
+                    "Персонаж: реплика...")
+            }
+            item {
+                SceneTextField("КАМЕРА И ВИЗУАЛЬНЫЙ СТИЛЬ", scene.camera, { onChange(scene.copy(camera = it)) },
+                    "Общий план, крупный план, движение камеры, объектив, освещение, стиль...")
+            }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.Info, null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Сцены сохраняются отдельно и привязаны к этому фильму. Автоматическая генерация раскадровки и видео будет добавлена в следующих этапах.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SceneTextField(
+    heading: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(heading, color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 115.dp),
+            placeholder = { Text(hint) },
+            minLines = 3
+        )
+    }
+}
 
 @Composable
 fun CharactersScreen(
