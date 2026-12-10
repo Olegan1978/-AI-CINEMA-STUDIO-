@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun OnePromptStudioScreen(
     onBack: () -> Unit,
-    onCreateProject: (String, String, String) -> Unit,
+    onCreateProject: (String, String, String, String) -> String,
     padding: PaddingValues
 ) {
     val context = LocalContext.current
@@ -31,6 +31,8 @@ fun OnePromptStudioScreen(
     var duration by remember { mutableStateOf("10 минут") }
     var genre by remember { mutableStateOf("Определить по описанию") }
     var copied by remember { mutableStateOf(false) }
+    var productionJson by remember { mutableStateOf("") }
+    var importStatus by remember { mutableStateOf("") }
 
     val title = brief.lineSequence().firstOrNull()?.trim()
         ?.take(48)?.ifBlank { "Новый фильм" } ?: "Новый фильм"
@@ -47,16 +49,45 @@ $brief
 Целевая длительность: $duration
 Формат кадра: $ratio
 
-СОЗДАЙ РЕЗУЛЬТАТ СТРОГО ПО РАЗДЕЛАМ:
-1. КОНЦЕПЦИЯ: название, логлайн, жанр, атмосфера и краткий синопсис.
-2. ПЕРСОНАЖИ: полный список главных и второстепенных героев. Для каждого укажи имя, роль, возраст, неизменные черты лица и телосложения, причёску, одежду, голос, манеру речи, характер и мотивацию. Не меняй внешность одного персонажа между сценами.
-3. СЦЕНАРИЙ: последовательный сценарий с действиями и естественными диалогами.
-4. СПИСОК СЦЕН: разбей фильм на логичные сцены в правильном порядке. Для каждой укажи номер, название, длительность, место, время суток, атмосферу, участвующих персонажей, действие, диалоги, план камеры, движение камеры, свет и визуальные эффекты.
-5. НЕПРЕРЫВНОСТЬ: отдельная таблица/список постоянных деталей внешности, одежды, реквизита и локаций, которые нельзя менять.
-6. ЗВУК: музыка, фоновые шумы, эффекты и требования к голосам.
-7. ПРОИЗВОДСТВЕННЫЕ ПРОМПТЫ: отдельный готовый визуальный промпт для каждой сцены, с повторением неизменных описаний персонажей для сохранения их внешности.
-
-Не пропускай разделы. Не ограничивайся общими фразами. Сохраняй причинно-следственную связь, непрерывность сюжета и единый визуальный стиль. Если исходных деталей недостаточно, придумай подходящие решения, не задавая дополнительных вопросов.
+СОЗДАЙ ПОЛНЫЙ ПРОИЗВОДСТВЕННЫЙ ПАКЕТ. ВАЖНО: верни ТОЛЬКО валидный JSON, без Markdown, пояснений и тройных кавычек.
+Структура ответа:
+{
+  "title": "Название фильма",
+  "logline": "Краткий логлайн",
+  "genre": "Жанр",
+  "synopsis": "Синопсис",
+  "script": "Полный сценарий с действиями и диалогами",
+  "characters": [
+    {
+      "name": "Имя",
+      "role": "Роль в фильме",
+      "age": "Возраст",
+      "appearance": "Неизменное подробное описание лица, телосложения, волос и особых примет",
+      "clothing": "Постоянная одежда и аксессуары",
+      "voice": "Тембр и манера речи",
+      "personality": "Характер и мотивация",
+      "notes": "Дополнительные детали непрерывности"
+    }
+  ],
+  "scenes": [
+    {
+      "title": "Название сцены",
+      "location": "Место действия",
+      "timeOfDay": "Время суток и атмосфера",
+      "duration": "Длительность сцены",
+      "action": "Подробное действие и события",
+      "dialogue": "Диалоги с именами говорящих",
+      "camera": "План, объектив, движение камеры, свет и эффекты"
+    }
+  ]
+}
+Требования к содержанию:
+- Создай достаточно сцен, чтобы покрыть выбранную длительность фильма; не ограничивайся 3–5 сценами для длинного фильма.
+- Персонажи должны сохранять одну и ту же внешность, одежду, голос и характер во всех сценах.
+- Соблюдай причинно-следственную связь, развитие конфликта и завершённую концовку.
+- В каждой сцене подробно укажи участвующих персонажей внутри поля action или dialogue.
+- Не пропускай ключевые события и не заменяй сценарий общими фразами.
+- Если деталей недостаточно, придумай логичные решения самостоятельно.
 """.trimIndent()
 
     fun copyPrompt() {
@@ -93,7 +124,7 @@ $brief
                             placeholder = { Text("Напиши своими словами: о чём фильм, кто герои, что происходит, какие эмоции и события ты хочешь увидеть. Можно подробно, можно коротко — остальное дополним.") },
                             label = { Text("Единый промпт фильма") }
                         )
-                        Text("Не нужно отдельно заводить персонажей и расписывать каждую сцену на этом этапе.", color = Color.LightGray, fontSize = 12.sp)
+                        Text("Не нужно отдельно заводить персонажей и расписывать каждую сцену. После ответа AI вставь JSON ниже — студия сама добавит героев и сцены в проект.", color = Color.LightGray, fontSize = 12.sp)
                     }
                 }
             }
@@ -122,6 +153,25 @@ $brief
                 }
             }
             item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2130)), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("ИМПОРТ РЕЗУЛЬТАТА AI", color = Color(0xFF8B7CFF), fontWeight = FontWeight.Bold)
+                        Text("Скопируй JSON-ответ модели и вставь сюда. Персонажи и сцены будут созданы автоматически и привязаны к этому фильму.", color = Color.LightGray, fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = productionJson,
+                            onValueChange = { productionJson = it; importStatus = "" },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 6,
+                            label = { Text("JSON-ответ AI") },
+                            placeholder = { Text("{ \"title\": \"...\", \"characters\": [...], \"scenes\": [...] }") }
+                        )
+                        if (importStatus.isNotBlank()) {
+                            Text(importStatus, color = Color(0xFFB8AFFF), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            item {
                 Button(
                     onClick = { copyPrompt() },
                     enabled = brief.isNotBlank(),
@@ -132,19 +182,21 @@ $brief
                     Text(if (copied) "Мастер-промпт скопирован" else "Скопировать единый мастер-промпт")
                 }
                 OutlinedButton(
-                    onClick = { onCreateProject(title, brief, ratio) },
+                    onClick = {
+                        importStatus = onCreateProject(title, brief, ratio, productionJson.trim())
+                    },
                     enabled = brief.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Movie, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Сохранить как проект фильма")
+                    Text(if (productionJson.isBlank()) "Сохранить проект" else "Создать проект и импортировать результат AI")
                 }
             }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2130)), shape = RoundedCornerShape(14.dp)) {
                     Text(
-                        "Честно о текущем этапе: экран сохраняет твою идею и формирует единый подробный запрос, который можно отправить AI-модели. Автоматически создавать карточки персонажей и сцены прямо внутри приложения он начнёт после подключения AI-провайдера и импорта структурированного ответа. Я не буду выдавать обычный шаблон за работающую AI-генерацию.",
+                        "Сейчас AI-модель вызывается отдельно: скопируй мастер-промпт, получи JSON-ответ и вставь его выше. Приложение уже умеет импортировать карточки персонажей и сцены из этого JSON. Прямая генерация внутри приложения требует серверного подключения AI-провайдера.",
                         Modifier.padding(14.dp),
                         color = Color.LightGray,
                         fontSize = 12.sp
