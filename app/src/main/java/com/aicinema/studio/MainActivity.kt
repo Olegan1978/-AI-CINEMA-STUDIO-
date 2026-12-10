@@ -344,9 +344,20 @@ fun CinemaApp() {
     }
     fun createProjectFromPrompt(title: String, brief: String, ratio: String, productionJson: String): String {
         val production = if (productionJson.isBlank()) null else try {
-            JSONObject(productionJson)
+            val cleaned = productionJson
+                .trim()
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+            val jsonStart = cleaned.indexOf('{')
+            val jsonEnd = cleaned.lastIndexOf('}')
+            if (jsonStart < 0 || jsonEnd <= jsonStart) {
+                return "В ответе не найден JSON-объект. Вставь полный ответ ИИ, содержащий поля title, characters и scenes."
+            }
+            JSONObject(cleaned.substring(jsonStart, jsonEnd + 1))
         } catch (_: Exception) {
-            return "Не удалось прочитать JSON. Проверь, что вставлен полный ответ AI без текста до и после фигурных скобок."
+            return "JSON повреждён или неполный. Попроси ИИ выдать только один полный JSON без пояснений и вставь ответ ещё раз."
         }
 
         val project = FilmProject(
