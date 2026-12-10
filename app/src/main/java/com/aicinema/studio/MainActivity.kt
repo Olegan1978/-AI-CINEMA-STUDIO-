@@ -348,11 +348,16 @@ fun CinemaApp() {
                     "Форматы проектов: 16:9 (горизонтальный) и 9:16 (вертикальный)\nРазрешение экспорта зависит от выбранного формата.\nЯзык интерфейса: Русский\n\nФормат сохраняется отдельно в каждом проекте. Проекты хранятся локально на этом устройстве.",
                     padding
                 )
+                "Image Studio" -> ImageStudioScreen(
+                    onBack = { page = "Главная" },
+                    padding = padding
+                )
                 else -> HomeScreen(
                     padding = padding,
                     projectCount = projects.size,
                     onCreate = { showCreate = true },
-                    onOpenProjects = { page = "Проекты" }
+                    onOpenProjects = { page = "Проекты" },
+                    onOpenImageStudio = { page = "Image Studio" }
                 )
             }
 
@@ -398,7 +403,8 @@ fun HomeScreen(
     padding: PaddingValues,
     projectCount: Int,
     onCreate: () -> Unit,
-    onOpenProjects: () -> Unit
+    onOpenProjects: () -> Unit,
+    onOpenImageStudio: () -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize().padding(padding).padding(20.dp),
@@ -433,14 +439,24 @@ fun HomeScreen(
         item { ModuleCard("Cinema Director", "Сценарий, сюжет, диалоги", Icons.Default.EditNote) }
         item { ModuleCard("Character Studio", "Персонажи и постоянная внешность", Icons.Default.Face) }
         item { ModuleCard("Scene Generator", "Раскадровка и план сцен", Icons.Default.ViewCarousel) }
+        item { ModuleCard("Image Studio", "Подготовка кадров и визуальных промптов", Icons.Default.Image, onOpenImageStudio) }
         item { ModuleCard("Video Engine", "Подключение AI-видеомоделей", Icons.Default.Videocam) }
         item { ModuleCard("Cinema Editor", "Монтаж, звук и экспорт Full HD", Icons.Default.Movie) }
     }
 }
 
 @Composable
-fun ModuleCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+fun ModuleCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: (() -> Unit)? = null
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = onClick != null) { onClick?.invoke() },
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(16.dp)
+    ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = Accent, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(14.dp))
