@@ -194,6 +194,71 @@ data class FilmScene(
     val order: Int = 1
 )
 
+data class StoryboardFrame(
+    val id: String = UUID.randomUUID().toString(),
+    val projectId: String,
+    val sceneId: String,
+    val sceneOrder: Int,
+    val shotNumber: Int,
+    val title: String = "",
+    val duration: String = "5 сек",
+    val startTime: String = "",
+    val action: String = "",
+    val composition: String = "",
+    val camera: String = "",
+    val angle: String = "",
+    val lighting: String = "",
+    val imagePrompt: String = "",
+    val videoPrompt: String = "",
+    val dialogue: String = "",
+    val sound: String = ""
+)
+
+private object StoryboardStore {
+    private const val PREFS = "ai_cinema_storyboard"
+    private const val KEY = "frames"
+    fun load(context: Context): List<StoryboardFrame> = try {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            val projectId = item.optString("projectId")
+            val sceneId = item.optString("sceneId")
+            if (projectId.isBlank() || sceneId.isBlank()) return@mapNotNull null
+            StoryboardFrame(
+                id = item.optString("id", UUID.randomUUID().toString()),
+                projectId = projectId, sceneId = sceneId,
+                sceneOrder = item.optInt("sceneOrder", 1),
+                shotNumber = item.optInt("shotNumber", i + 1),
+                title = item.optString("title", ""),
+                duration = item.optString("duration", "5 сек"),
+                startTime = item.optString("startTime", ""),
+                action = item.optString("action", ""),
+                composition = item.optString("composition", ""),
+                camera = item.optString("camera", ""),
+                angle = item.optString("angle", ""),
+                lighting = item.optString("lighting", ""),
+                imagePrompt = item.optString("imagePrompt", ""),
+                videoPrompt = item.optString("videoPrompt", ""),
+                dialogue = item.optString("dialogue", ""),
+                sound = item.optString("sound", "")
+            )
+        }
+    } catch (_: Exception) { emptyList() }
+    fun save(context: Context, frames: List<StoryboardFrame>) {
+        val array = JSONArray()
+        frames.forEach { frame -> array.put(JSONObject().apply {
+            put("id", frame.id); put("projectId", frame.projectId); put("sceneId", frame.sceneId)
+            put("sceneOrder", frame.sceneOrder); put("shotNumber", frame.shotNumber)
+            put("title", frame.title); put("duration", frame.duration); put("startTime", frame.startTime)
+            put("action", frame.action); put("composition", frame.composition); put("camera", frame.camera)
+            put("angle", frame.angle); put("lighting", frame.lighting); put("imagePrompt", frame.imagePrompt)
+            put("videoPrompt", frame.videoPrompt); put("dialogue", frame.dialogue); put("sound", frame.sound)
+        }) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+    }
+}
+
 private object SceneStore {
     private const val PREFS = "ai_cinema_scenes"
     private const val KEY = "scenes"
@@ -260,6 +325,7 @@ fun CinemaApp() {
     var showCreateCharacter by remember { mutableStateOf(false) }
     val scenes = remember { mutableStateListOf<FilmScene>().apply { addAll(SceneStore.load(context)) } }
     var selectedSceneId by remember { mutableStateOf<String?>(null) }
+    val storyboardFrames = remember { mutableStateListOf<StoryboardFrame>().apply { addAll(StoryboardStore.load(context)) } }
     val media = remember { mutableStateListOf<FilmMedia>().apply { addAll(MediaStore.load(context)) } }
     fun persistMedia() = MediaStore.save(context, media)
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -284,6 +350,7 @@ fun CinemaApp() {
     fun persist() = ProjectStore.save(context, projects)
     fun persistCharacters() = CharacterStore.save(context, characters)
     fun persistScenes() = SceneStore.save(context, scenes)
+    fun persistStoryboard() = StoryboardStore.save(context, storyboardFrames)
     fun createScene() {
         val projectId = selectedId ?: return
         val nextOrder = scenes.count { it.projectId == projectId } + 1
@@ -399,23 +466,43 @@ fun CinemaApp() {
                 val item = sceneArray.optJSONObject(i) ?: continue
                 val sceneTitle = item.optString("title").trim()
                 if (sceneTitle.isBlank()) continue
-                scenes.add(
-                    FilmScene(
-                        projectId = project.id,
-                        title = sceneTitle,
-                        location = item.optString("location", ""),
-                        timeOfDay = item.optString("timeOfDay", ""),
-                        action = item.optString("action", ""),
-                        dialogue = item.optString("dialogue", ""),
-                        camera = item.optString("camera", ""),
-                        duration = item.optString("duration", "10 сек"),
-                        order = importedScenes + 1
-                    )
+                val importedScene = FilmScene(
+                    projectId = project.id,
+                    title = sceneTitle,
+                    location = item.optString("location", ""),
+                    timeOfDay = item.optString("timeOfDay", ""),
+                    action = item.optString("action", ""),
+                    dialogue = item.optString("dialogue", ""),
+                    camera = item.optString("camera", ""),
+                    duration = item.optString("duration", "10 сек"),
+                    order = importedScenes + 1
                 )
+                scenes.add(importedScene)
+                val shotArray = item.optJSONArray("shots") ?: item.optJSONArray("storyboard") ?: JSONArray()
+                for (shotIndex in 0 until shotArray.length()) {
+                    val shot = shotArray.optJSONObject(shotIndex) ?: continue
+                    storyboardFrames.add(StoryboardFrame(
+                        projectId = project.id, sceneId = importedScene.id, sceneOrder = importedScene.order,
+                        shotNumber = shot.optInt("shotNumber", shot.optInt("number", shotIndex + 1)),
+                        title = shot.optString("title", "Кадр ${shotIndex + 1}"),
+                        duration = shot.optString("duration", "5 сек"),
+                        startTime = shot.optString("startTime", ""),
+                        action = shot.optString("action", ""),
+                        composition = shot.optString("composition", ""),
+                        camera = shot.optString("camera", ""),
+                        angle = shot.optString("angle", ""),
+                        lighting = shot.optString("lighting", ""),
+                        imagePrompt = shot.optString("imagePrompt", ""),
+                        videoPrompt = shot.optString("videoPrompt", ""),
+                        dialogue = shot.optString("dialogue", ""),
+                        sound = shot.optString("sound", "")
+                    ))
+                }
                 importedScenes++
             }
             persistCharacters()
             persistScenes()
+            persistStoryboard()
         }
 
         selectedId = project.id
@@ -423,7 +510,7 @@ fun CinemaApp() {
         return if (production == null) {
             "Проект сохранён. Когда будет готов ответ AI, вставь его JSON для импорта персонажей и сцен."
         } else {
-            "Проект создан. Импортировано персонажей: $importedCharacters, сцен: $importedScenes."
+            "Проект создан. Импортировано персонажей: $importedCharacters, сцен: $importedScenes, кадров раскадровки: ${storyboardFrames.count { it.projectId == project.id }}."
         }
     }
     fun updateProject(updated: FilmProject) {
@@ -463,13 +550,26 @@ fun CinemaApp() {
                         scenes.removeAll { it.projectId == id }
                         characters.removeAll { it.projectId == id }
                         media.removeAll { it.projectId == id }
+                        storyboardFrames.removeAll { it.projectId == id }
                         persist()
                         persistScenes()
                         persistCharacters()
                         persistMedia()
+                        persistStoryboard()
                     },
                     padding = padding
                 )
+                "Раскадровка" -> {
+                    val project = projects.firstOrNull { it.id == selectedId }
+                    if (project != null) StoryboardScreen(
+                        projectTitle = project.title,
+                        scenes = scenes.filter { it.projectId == project.id }.sortedBy { it.order },
+                        frames = storyboardFrames.filter { it.projectId == project.id }
+                            .sortedWith(compareBy<StoryboardFrame> { it.sceneOrder }.thenBy { it.shotNumber }),
+                        onBack = { page = "Редактор" },
+                        padding = padding
+                    ) else SimpleScreen("Проект не найден", "Вернитесь к списку проектов.", padding)
+                }
                 "Сцены" -> {
                     val project = projects.firstOrNull { it.id == selectedId }
                     if (project != null) ScenesScreen(
@@ -480,6 +580,8 @@ fun CinemaApp() {
                         onMove = ::moveScene,
                         onDelete = { id ->
                             scenes.removeAll { it.id == id }
+                            storyboardFrames.removeAll { it.sceneId == id }
+                            persistStoryboard()
                             scenes.filter { it.projectId == project.id }.sortedBy { it.order }.forEachIndexed { index, scene ->
                                 val sceneIndex = scenes.indexOfFirst { it.id == scene.id }
                                 if (sceneIndex >= 0) scenes[sceneIndex] = scene.copy(order = index + 1)
@@ -530,6 +632,7 @@ fun CinemaApp() {
                         project = current,
                         onChange = ::updateProject,
                         onOpenScenes = { page = "Сцены" },
+                        onOpenStoryboard = { page = "Раскадровка" },
                         onOpenCharacters = { page = "Персонажи фильма" },
                         onOpenMedia = { page = "Медиа проекта" },
                         onBack = { page = "Проекты"; selectedId = null },
@@ -828,6 +931,7 @@ fun ProjectEditor(
     project: FilmProject,
     onChange: (FilmProject) -> Unit,
     onOpenScenes: () -> Unit,
+    onOpenStoryboard: () -> Unit,
     onOpenCharacters: () -> Unit,
     onOpenMedia: () -> Unit,
     onBack: () -> Unit,
@@ -851,7 +955,13 @@ fun ProjectEditor(
         OutlinedButton(onClick = onOpenScenes, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.ViewCarousel, null)
             Spacer(Modifier.width(8.dp))
-            Text("Раскадровка и сцены фильма")
+            Text("Сцены фильма")
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedButton(onClick = onOpenStoryboard, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Collections, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Покадровая раскадровка")
         }
         Spacer(Modifier.height(6.dp))
         OutlinedButton(onClick = onOpenMedia, modifier = Modifier.fillMaxWidth()) {
@@ -1013,6 +1123,81 @@ fun ScenesScreen(
 }
 
 @Composable
+fun StoryboardScreen(
+    projectTitle: String,
+    scenes: List<FilmScene>,
+    frames: List<StoryboardFrame>,
+    onBack: () -> Unit,
+    padding: PaddingValues
+) {
+    val totalShots = frames.size
+    val totalSeconds = frames.sumOf { Regex("\\d+").find(it.duration)?.value?.toIntOrNull() ?: 0 }
+    LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+                Column(Modifier.weight(1f)) {
+                    Text("Покадровая раскадровка", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(projectTitle, color = Color.LightGray, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text("ТАЙМЛАЙН КАДРОВ", color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text("$totalShots кадров • ориентировочная сумма длительности: $totalSeconds сек", color = Color.LightGray, fontSize = 12.sp)
+                    Text("Кадры связаны со сценами и отсортированы по порядку фильма.", color = Color.Gray, fontSize = 11.sp)
+                }
+            }
+        }
+        if (scenes.isEmpty()) {
+            item { Text("Сначала импортируй сценарий и сцены фильма.", color = Color.LightGray) }
+        } else if (frames.isEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Раскадровка ещё не импортирована", fontWeight = FontWeight.Bold)
+                        Text("Для каждого объекта в scenes добавь массив shots. Каждый элемент массива станет отдельным кадром таймлайна.", color = Color.LightGray)
+                        Text("Поля кадра: shotNumber, duration, startTime, action, composition, camera, angle, lighting, imagePrompt, videoPrompt, dialogue, sound.", color = Color.Gray, fontSize = 11.sp)
+                    }
+                }
+            }
+        } else {
+            scenes.forEach { scene ->
+                val sceneFrames = frames.filter { it.sceneId == scene.id }.sortedBy { it.shotNumber }
+                if (sceneFrames.isNotEmpty()) {
+                    item(key = "scene_${scene.id}") {
+                        Text("СЦЕНА ${scene.order}: ${scene.title}", color = Accent, fontWeight = FontWeight.Bold)
+                    }
+                    items(sceneFrames, key = { it.id }) { frame ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("КАДР ${frame.shotNumber.toString().padStart(2, '0')}", color = Accent, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text("${frame.startTime.ifBlank { "без таймкода" }} • ${frame.duration}", color = Color.LightGray, fontSize = 11.sp)
+                                }
+                                if (frame.title.isNotBlank()) Text(frame.title, fontWeight = FontWeight.Bold)
+                                if (frame.action.isNotBlank()) Text("Действие: ${frame.action}")
+                                if (frame.composition.isNotBlank()) Text("Композиция: ${frame.composition}", color = Color.LightGray, fontSize = 12.sp)
+                                if (frame.camera.isNotBlank()) Text("Камера: ${frame.camera}", color = Color.LightGray, fontSize = 12.sp)
+                                if (frame.angle.isNotBlank()) Text("Ракурс: ${frame.angle}", color = Color.LightGray, fontSize = 12.sp)
+                                if (frame.lighting.isNotBlank()) Text("Свет: ${frame.lighting}", color = Color.LightGray, fontSize = 12.sp)
+                                if (frame.dialogue.isNotBlank()) Text("Реплика: ${frame.dialogue}", color = Color.LightGray, fontSize = 12.sp)
+                                if (frame.sound.isNotBlank()) Text("Звук: ${frame.sound}", color = Color.LightGray, fontSize = 12.sp)
+                                if (frame.imagePrompt.isNotBlank()) Text("Промпт изображения: ${frame.imagePrompt}", color = Color.Gray, fontSize = 11.sp)
+                                if (frame.videoPrompt.isNotBlank()) Text("Промпт видео: ${frame.videoPrompt}", color = Color.Gray, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SceneEditor(
     scene: FilmScene,
     aspectRatio: String,
@@ -1108,7 +1293,7 @@ fun SceneEditor(
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
                         Icon(Icons.Default.Info, null, tint = Accent)
                         Spacer(Modifier.width(10.dp))
-                        Text("Сцены сохраняются отдельно и привязаны к этому фильму. Автоматическая генерация раскадровки и видео будет добавлена в следующих этапах.")
+                        Text("Сцены и кадры раскадровки хранятся отдельно и привязаны к этому фильму. Каждый кадр содержит собственные параметры изображения и движения.")
                     }
                 }
             }
