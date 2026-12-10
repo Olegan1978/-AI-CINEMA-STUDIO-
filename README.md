@@ -31,3 +31,12 @@ Characters can be stored in the general library or attached to a specific film p
 ## Structured AI production import
 
 The one-prompt workflow accepts a structured JSON production package. The app imports the film title and script, creates project-owned character records, and creates ordered scenes linked to the new project. AI generation itself is provider-driven; the app does not claim that a prompt template is an AI model.
+
+
+## Character continuity prompts
+
+Each character card can produce a reusable identity prompt from the saved appearance, clothing, voice, personality, and continuity notes. Each scene can produce a scene prompt that includes the project's characters and the film's selected aspect ratio. These prompts are copied to the clipboard for use with a connected generation provider.
+
+## Project media library
+
+Each film has a separate media library. Users can import multiple images, video clips, and audio files through Android's document picker. The app persists document URI permissions and stores references in the project, without duplicating the original files. Assets can be opened with a compatible Android app or removed from the project.
