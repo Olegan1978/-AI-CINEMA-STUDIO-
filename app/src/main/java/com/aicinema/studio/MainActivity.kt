@@ -76,6 +76,62 @@ private object ProjectStore {
     }
 }
 
+
+data class FilmCharacter(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val role: String = "",
+    val age: String = "",
+    val appearance: String = "",
+    val clothing: String = "",
+    val voice: String = "",
+    val personality: String = "",
+    val notes: String = ""
+)
+
+private object CharacterStore {
+    private const val PREFS = "ai_cinema_characters"
+    private const val KEY = "characters"
+
+    fun load(context: Context): List<FilmCharacter> = try {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            FilmCharacter(
+                id = item.optString("id", UUID.randomUUID().toString()),
+                name = item.optString("name", "Персонаж"),
+                role = item.optString("role", ""),
+                age = item.optString("age", ""),
+                appearance = item.optString("appearance", ""),
+                clothing = item.optString("clothing", ""),
+                voice = item.optString("voice", ""),
+                personality = item.optString("personality", ""),
+                notes = item.optString("notes", "")
+            )
+        }
+    } catch (_: Exception) { emptyList() }
+
+    fun save(context: Context, characters: List<FilmCharacter>) {
+        val array = JSONArray()
+        characters.forEach { character ->
+            array.put(JSONObject().apply {
+                put("id", character.id)
+                put("name", character.name)
+                put("role", character.role)
+                put("age", character.age)
+                put("appearance", character.appearance)
+                put("clothing", character.clothing)
+                put("voice", character.voice)
+                put("personality", character.personality)
+                put("notes", character.notes)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY, array.toString()).apply()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,8 +147,29 @@ fun CinemaApp() {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var draftName by remember { mutableStateOf("") }
     var showCreate by remember { mutableStateOf(false) }
+    val characters = remember { mutableStateListOf<FilmCharacter>().apply { addAll(CharacterStore.load(context)) } }
+    var selectedCharacterId by remember { mutableStateOf<String?>(null) }
+    var draftCharacterName by remember { mutableStateOf("") }
+    var showCreateCharacter by remember { mutableStateOf(false) }
+
 
     fun persist() = ProjectStore.save(context, projects)
+    fun persistCharacters() = CharacterStore.save(context, characters)
+    fun createCharacter() {
+        val character = FilmCharacter(name = draftCharacterName.trim().ifBlank { "Новый персонаж" })
+        characters.add(0, character)
+        persistCharacters()
+        selectedCharacterId = character.id
+        draftCharacterName = ""
+        showCreateCharacter = false
+        page = "Карточка персонажа"
+    }
+    fun updateCharacter(updated: FilmCharacter) {
+        val index = characters.indexOfFirst { it.id == updated.id }
+        if (index >= 0) characters[index] = updated
+        persistCharacters()
+    }
+
     fun createProject() {
         val title = draftName.trim().ifBlank { "Новый фильм" }
         val project = FilmProject(title = title)
@@ -149,11 +226,22 @@ fun CinemaApp() {
                         SimpleScreen("Проект не найден", "Вернитесь к списку проектов.", padding)
                     }
                 }
-                "Персонажи" -> SimpleScreen(
-                    "Character Studio",
-                    "Следующий модуль: библиотека персонажей, описание внешности и сохранение образа для всех сцен.",
-                    padding
+                "Персонажи" -> CharactersScreen(
+                    characters = characters,
+                    onCreate = { showCreateCharacter = true },
+                    onOpen = { selectedCharacterId = it; page = "Карточка персонажа" },
+                    onDelete = { id -> characters.removeAll { it.id == id }; persistCharacters() },
+                    padding = padding
                 )
+                "Карточка персонажа" -> {
+                    val current = characters.firstOrNull { it.id == selectedCharacterId }
+                    if (current != null) CharacterEditor(
+                        character = current,
+                        onChange = ::updateCharacter,
+                        onBack = { page = "Персонажи"; selectedCharacterId = null },
+                        padding = padding
+                    ) else SimpleScreen("Персонаж не найден", "Вернитесь в библиотеку персонажей.", padding)
+                }
                 "Настройки" -> SimpleScreen(
                     "Настройки студии",
                     "Формат проекта: 16:9\nЦелевое разрешение: 1920 × 1080 (Full HD)\nЯзык интерфейса: Русский\n\nПроекты сохраняются локально на этом устройстве.",
@@ -164,6 +252,23 @@ fun CinemaApp() {
                     projectCount = projects.size,
                     onCreate = { showCreate = true },
                     onOpenProjects = { page = "Проекты" }
+                )
+            }
+
+            if (showCreateCharacter) {
+                AlertDialog(
+                    onDismissRequest = { showCreateCharacter = false },
+                    title = { Text("Новый персонаж") },
+                    text = {
+                        OutlinedTextField(
+                            value = draftCharacterName,
+                            onValueChange = { draftCharacterName = it },
+                            singleLine = true,
+                            label = { Text("Имя персонажа") }
+                        )
+                    },
+                    confirmButton = { TextButton(onClick = ::createCharacter) { Text("Создать") } },
+                    dismissButton = { TextButton(onClick = { showCreateCharacter = false }) { Text("Отмена") } }
                 )
             }
 
@@ -357,6 +462,154 @@ fun ProjectEditor(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+fun CharactersScreen(
+    characters: List<FilmCharacter>,
+    onCreate: () -> Unit,
+    onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    padding: PaddingValues
+) {
+    Column(Modifier.fillMaxSize().padding(padding).padding(20.dp)) {
+        Text("Библиотека персонажей", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Сохраняй внешность, одежду и голос героев для единообразия в сценах.", color = Color.LightGray)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.PersonAdd, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Добавить персонажа")
+        }
+        Spacer(Modifier.height(14.dp))
+        if (characters.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text("Пока персонажей нет. Создай первого героя фильма.", color = Color.Gray)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(characters, key = { it.id }) { character ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpen(character.id) },
+                        colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Person, null, tint = Accent, modifier = Modifier.size(32.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(character.name, fontWeight = FontWeight.Bold)
+                                Text(character.role.ifBlank { "Роль не указана" }, color = Color.LightGray, fontSize = 12.sp)
+                                if (character.appearance.isNotBlank()) {
+                                    Text(character.appearance, color = Color.Gray, fontSize = 11.sp, maxLines = 2)
+                                }
+                            }
+                            IconButton(onClick = { onDelete(character.id) }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить", tint = Color.LightGray)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CharacterEditor(
+    character: FilmCharacter,
+    onChange: (FilmCharacter) -> Unit,
+    onBack: () -> Unit,
+    padding: PaddingValues
+) {
+    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад") }
+            Text("Карточка персонажа", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.CloudDone, contentDescription = "Сохранено", tint = Accent)
+        }
+        Text("Все поля сохраняются автоматически на устройстве.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                OutlinedTextField(
+                    value = character.name,
+                    onValueChange = { onChange(character.copy(name = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Имя персонажа") }
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = character.role,
+                    onValueChange = { onChange(character.copy(role = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Роль в фильме") },
+                    placeholder = { Text("Главный герой, антагонист, эпизодический герой...") }
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = character.age,
+                    onValueChange = { onChange(character.copy(age = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Возраст") }
+                )
+            }
+            item {
+                CharacterTextField("ВНЕШНОСТЬ И ПОСТОЯННЫЕ ЧЕРТЫ", character.appearance, { onChange(character.copy(appearance = it)) },
+                    "Рост, телосложение, лицо, волосы, глаза, особые приметы...")
+            }
+            item {
+                CharacterTextField("ОДЕЖДА И АКСЕССУАРЫ", character.clothing, { onChange(character.copy(clothing = it)) },
+                    "Основной костюм, обувь, украшения и предметы...")
+            }
+            item {
+                CharacterTextField("ГОЛОС И МАНЕРА РЕЧИ", character.voice, { onChange(character.copy(voice = it)) },
+                    "Тембр, акцент, скорость речи, эмоциональная подача...")
+            }
+            item {
+                CharacterTextField("ХАРАКТЕР", character.personality, { onChange(character.copy(personality = it)) },
+                    "Черты характера, привычки, страхи, мотивация...")
+            }
+            item {
+                CharacterTextField("ЗАМЕТКИ", character.notes, { onChange(character.copy(notes = it)) },
+                    "Дополнительная информация для сценария и будущих сцен...")
+            }
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Default.Info, null, tint = Accent)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Эта карточка хранит текстовое описание образа. Генерация портретов и автоматическое закрепление внешности в видеомоделях будут подключены позже через Video Engine.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterTextField(
+    heading: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(heading, color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 105.dp),
+            placeholder = { Text(hint) },
+            minLines = 3
+        )
     }
 }
 
