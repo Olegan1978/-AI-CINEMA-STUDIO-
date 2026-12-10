@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun OnePromptStudioScreen(
     onBack: () -> Unit,
-    onCreateProject: (String, String) -> Unit,
+    onCreateProject: (String, String, String) -> Unit,
     padding: PaddingValues
 ) {
     val context = LocalContext.current
@@ -132,7 +132,7 @@ $brief
                     Text(if (copied) "Мастер-промпт скопирован" else "Скопировать единый мастер-промпт")
                 }
                 OutlinedButton(
-                    onClick = { onCreateProject(title, brief) },
+                    onClick = { onCreateProject(title, brief, ratio) },
                     enabled = brief.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
