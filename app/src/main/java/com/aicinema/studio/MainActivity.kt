@@ -305,8 +305,9 @@ fun CinemaApp() {
         val to = from + direction
         if (from !in ordered.indices || to !in ordered.indices) return
         val first = ordered[from]
-        ordered[from] = ordered[to].copy(order = first.order)
-        ordered[to] = first.copy(order = ordered[to].order)
+        val second = ordered[to]
+        ordered[from] = second.copy(order = first.order)
+        ordered[to] = first.copy(order = second.order)
         ordered.forEach { scene ->
             val index = scenes.indexOfFirst { it.id == scene.id }
             if (index >= 0) scenes[index] = scene
