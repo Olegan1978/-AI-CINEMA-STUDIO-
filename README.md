@@ -40,3 +40,8 @@ Each character card can produce a reusable identity prompt from the saved appear
 ## Project media library
 
 Each film has a separate media library. Users can import multiple images, video clips, and audio files through Android's document picker. The app persists document URI permissions and stores references in the project, without duplicating the original files. Assets can be opened with a compatible Android app or removed from the project.
+
+
+## Scene timeline foundation
+
+The scene list now shows an estimated combined duration and a proportional sequence bar. Scene order can be changed with up/down controls; the new order is saved with the project and is reflected in the scene sequence.
