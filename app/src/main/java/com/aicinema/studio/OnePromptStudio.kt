@@ -3,6 +3,7 @@ package com.aicinema.studio
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +97,15 @@ $brief
         copied = true
     }
 
+    fun sharePrompt() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Создание фильма — AI CINEMA STUDIO")
+            putExtra(Intent.EXTRA_TEXT, masterPrompt)
+        }
+        context.startActivity(Intent.createChooser(intent, "Передать промпт в ИИ"))
+    }
+
     Column(Modifier.fillMaxSize().padding(padding)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -124,7 +134,7 @@ $brief
                             placeholder = { Text("Напиши своими словами: о чём фильм, кто герои, что происходит, какие эмоции и события ты хочешь увидеть. Можно подробно, можно коротко — остальное дополним.") },
                             label = { Text("Единый промпт фильма") }
                         )
-                        Text("Не нужно отдельно заводить персонажей и расписывать каждую сцену. После ответа AI вставь JSON ниже — студия сама добавит героев и сцены в проект.", color = Color.LightGray, fontSize = 12.sp)
+                        Text("Это описание идеи, а не команда для встроенного генератора. Ниже есть кнопка передачи готового мастер-промпта во внешнее приложение ИИ.", color = Color.LightGray, fontSize = 12.sp)
                     }
                 }
             }
@@ -182,6 +192,15 @@ $brief
                     Text(if (copied) "Мастер-промпт скопирован" else "Скопировать единый мастер-промпт")
                 }
                 OutlinedButton(
+                    onClick = { sharePrompt() },
+                    enabled = brief.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Movie, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Отправить промпт в ChatGPT / другой ИИ")
+                }
+                OutlinedButton(
                     onClick = {
                         importStatus = onCreateProject(title, brief, ratio, productionJson.trim())
                     },
@@ -190,13 +209,13 @@ $brief
                 ) {
                     Icon(Icons.Default.Movie, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (productionJson.isBlank()) "Сохранить проект" else "Создать проект и импортировать результат AI")
+                    Text(if (productionJson.isBlank()) "Сохранить только проект (без генерации)" else "Импортировать сценарий, героев и сцены")
                 }
             }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2130)), shape = RoundedCornerShape(14.dp)) {
                     Text(
-                        "Сейчас AI-модель вызывается отдельно: скопируй мастер-промпт, получи JSON-ответ и вставь его выше. Приложение уже умеет импортировать карточки персонажей и сцены из этого JSON. Прямая генерация внутри приложения требует серверного подключения AI-провайдера.",
+                        "ВАЖНО: простая вставка текста в верхнее поле ничего не генерирует. Нажми «Отправить промпт в ChatGPT / другой ИИ» и выбери приложение ИИ в меню отправки. Получи от него полный ответ в формате JSON, скопируй ответ, вернись сюда и вставь его в поле «JSON-ответ AI». Затем нажми «Импортировать сценарий, героев и сцены». Кнопка сохранения проекта без JSON только создаёт пустую заготовку. Прямая генерация внутри этой версии ещё не подключена.",
                         Modifier.padding(14.dp),
                         color = Color.LightGray,
                         fontSize = 12.sp
