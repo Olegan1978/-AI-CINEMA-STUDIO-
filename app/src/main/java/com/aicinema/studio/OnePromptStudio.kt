@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 @Composable
 fun OnePromptStudioScreen(
@@ -34,6 +35,18 @@ fun OnePromptStudioScreen(
     var copied by remember { mutableStateOf(false) }
     var productionJson by remember { mutableStateOf("") }
     var importStatus by remember { mutableStateOf("") }
+    var endpoint by remember { mutableStateOf("https://api.openai.com/v1/chat/completions") }
+    var model by remember { mutableStateOf("gpt-4o-mini") }
+    var apiKey by remember { mutableStateOf("") }
+    var generating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        AiProviderStore.load(context)?.let {
+            endpoint = it.endpoint
+            model = it.model
+            apiKey = it.apiKey
+        }
+    }
 
     val title = brief.lineSequence().firstOrNull()?.trim()
         ?.take(48)?.ifBlank { "Новый фильм" } ?: "Новый фильм"
@@ -146,6 +159,42 @@ $brief
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2130)), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("ПОДКЛЮЧЕНИЕ AI API", color = Color(0xFF8B7CFF), fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = endpoint, onValueChange = { endpoint = it }, modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS endpoint /v1/chat/completions") }, singleLine = true)
+                        OutlinedTextField(value = model, onValueChange = { model = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Модель") }, singleLine = true)
+                        OutlinedTextField(value = apiKey, onValueChange = { apiKey = it }, modifier = Modifier.fillMaxWidth(), label = { Text("API-ключ") }, singleLine = true)
+                        Text("Ключ шифруется Android Keystore на устройстве. Нужен провайдер с совместимым Chat Completions API; видеогенерация подключается отдельным модулем.", color = Color.LightGray, fontSize = 12.sp)
+                        OutlinedButton(onClick = {
+                            try {
+                                AiProviderStore.save(context, AiProviderConfig(endpoint, model, apiKey))
+                                importStatus = "Настройки API сохранены в зашифрованном виде."
+                            } catch (e: Exception) { importStatus = "Не удалось сохранить настройки: " + (e.message ?: "ошибка") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить настройки API") }
+                        Button(
+                            onClick = {
+                                generating = true
+                                importStatus = "Отправляю идею модели..."
+                                scope.launch {
+                                    try {
+                                        val config = AiProviderConfig(endpoint, model, apiKey)
+                                        AiProviderStore.save(context, config)
+                                        val answer = AiProductionClient.generate(config, masterPrompt)
+                                        productionJson = answer
+                                        importStatus = "Ответ получен. Проверь JSON и нажми «Импортировать фильм»."
+                                    } catch (e: Exception) {
+                                        importStatus = e.message ?: "Не удалось получить ответ от API."
+                                    } finally { generating = false }
+                                }
+                            },
+                            enabled = brief.isNotBlank() && apiKey.isNotBlank() && model.isNotBlank() && !generating,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (generating) "Генерирую сценарий..." else "Сгенерировать сценарий в приложении") }
+                    }
+                }
+            }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2130)), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
