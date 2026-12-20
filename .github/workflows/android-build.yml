@@ -54,4 +54,4 @@ jobs:
           name: AI-CINEMA-STUDIO-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
