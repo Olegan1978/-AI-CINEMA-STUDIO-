@@ -183,7 +183,9 @@ $brief
                                         AiProviderStore.save(context, config)
                                         val answer = AiProductionClient.generate(config, masterPrompt)
                                         productionJson = answer
-                                        importStatus = "Ответ получен. Проверь JSON и нажми «Импортировать фильм»."
+                                        importStatus = "Ответ получен. Автоматически создаю фильм, персонажей и раскадровку..."
+                                        val result = onCreateProject(title, brief, ratio, answer)
+                                        importStatus = result
                                     } catch (e: Exception) {
                                         importStatus = e.message ?: "Не удалось получить ответ от API."
                                     } finally { generating = false }
