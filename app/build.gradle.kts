@@ -21,6 +21,15 @@ android {
         jvmTarget = "17"
     }
     buildFeatures { compose = true }
+
+    buildTypes {
+        getByName("release") {
+            // Debug keystore makes this personal-use release APK installable.
+            // Replace with a private release keystore before Play Store distribution.
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+    }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
