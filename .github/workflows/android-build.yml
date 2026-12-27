@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build Android APKs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -45,13 +45,18 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Build Debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Build installable Release APK
+        run: gradle --no-daemon assembleRelease
+
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: AI-CINEMA-STUDIO-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: AI-CINEMA-STUDIO-APKs
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
